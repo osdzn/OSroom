@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>OSroom | جولة ثلاثية الأبعاد داخل غرفة</title>
+<meta name="description" content="OSroom: تجوّل في غرفة ثلاثية الأبعاد من الجوال أو الكمبيوتر. امشِ باللمس، التفت، وشوف كل زاوية في الغرفة بإضاءة واقعية.">
+<link rel="canonical" href="https://osdzn.github.io/OSroom/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="OSroom"><meta property="og:title" content="OSroom"><meta property="og:description" content="OSroom: تجوّل في غرفة ثلاثية الأبعاد من الجوال أو الكمبيوتر. امشِ باللمس، التفت، وشوف كل زاوية في الغرفة بإضاءة واقعية."><meta property="og:url" content="https://osdzn.github.io/OSroom/"><meta property="og:image" content="https://osdzn.github.io/OSroom/cover.jpg"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"OSroom","url":"https://osdzn.github.io/OSroom/"}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--ink:#fff4e2;--wood:#2a160b;--glow:#f3c98b;--red:#d8262c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--wood);color:var(--ink);font:500 16px/1.5 "Segoe UI","Geeza Pro",Tahoma,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="c" aria-label="غرفة ثلاثية الأبعاد. اسحب للنظر واضغط على الأرض للمشي"></canvas>
+<style>
+#load{position:fixed;inset:0;z-index:5;background:var(--wood) url(cover.jpg) center/cover;display:grid;align-content:end;padding:24px 24px calc(48px + env(safe-area-inset-bottom));transition:opacity .6s}
+#load::before{content:"";position:absolute;inset:0;background:linear-gradient(#2a160b00 35%,#2a160bf2 80%)}
+#load>*{position:relative}#load h1{font-size:40px;line-height:1.15;margin:0 0 4px;font-weight:700}#load p{margin:0 0 16px;max-width:34ch}
+#bar{height:6px;border-radius:3px;background:#ffffff2e;overflow:hidden;max-width:420px}#bar i{display:block;height:100%;width:0;background:var(--glow)}
+#load.off{opacity:0;pointer-events:none}
+</style>
+<div id="load"><h1 dir="ltr" style="text-align:right">OSroom</h1><p id="msg" role="status">جارٍ تجهيز الغرفة</p><div id="bar"><i id="fill"></i></div></div>
+<style>
+#views{position:fixed;top:calc(10px + env(safe-area-inset-top));inset-inline:0;display:flex;gap:8px;overflow-x:auto;padding:4px 12px;scrollbar-width:none;justify-content:safe center}
+#views button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #ffffff30;background:#2a160bd0}
+#views button:active{background:var(--red)}
+button:focus-visible{outline:3px solid var(--glow);outline-offset:2px}
+#stick{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#2a160b80;border:2px solid #fff4e266;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:var(--ink);opacity:.92}
+#tip{position:fixed;right:16px;left:166px;bottom:calc(44px + env(safe-area-inset-bottom));padding:12px 16px;border-radius:14px;background:#2a160be0;transition:opacity .5s;pointer-events:none;max-width:320px;margin-inline-start:0;margin-inline-end:auto}
+#tip.off{opacity:0}
+</style>
+<noscript>OSroom جولة ثلاثية الأبعاد داخل غرفة. فعّل JavaScript عشان تتجول.</noscript>
+<nav id="views" aria-label="أماكن في الغرفة"></nav>
+<div id="stick" aria-hidden="true"><div id="knob"></div></div>
+<div id="tip">حرّك الدائرة عشان تمشي، واسحب الشاشة عشان تلتفت. وتقدر تضغط على الأرض وتمشي لها.</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module">
+const $=i=>document.getElementById(i);
+const SIZES=/*SIZES*/{"a.bin": 5109248, "a.jpg": 2072961, "b.bin": 84104, "b.jpg": 318647, "s.json": 100800};
+const total=Object.values(SIZES).reduce((a,b)=>a+b,0);let got=0;
+async function load(name){
+  const r=await fetch(name);if(!r.ok)throw new Error(name+' '+r.status);
+  const parts=[];const rd=r.body.getReader();
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('fill').style.width=Math.min(100,got/total*100)+'%'}
+  return new Blob(parts);
+}
+try{
+const THREE=await import('three');
+const {Reflector}=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/objects/Reflector.js');
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setClearColor(0x05060a);
+const scene=new THREE.Scene(),room=new THREE.Group();room.rotation.x=-Math.PI/2;scene.add(room); // room data is Z-up
+const cam=new THREE.PerspectiveCamera(75,1,.04,30);cam.rotation.order='YXZ';
+
+const [ab,at,bb,bt,sb]=await Promise.all(['a.bin','a.jpg','b.bin','b.jpg','s.json'].map(load));
+// ---- baked meshes: positions and UVs are 16-bit, lighting is already in the texture
+async function baked(bin,img){
+  const buf=await bin.arrayBuffer(),[nv,ni]=new Uint32Array(buf,0,2);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Uint16Array(buf,8,nv*4),4,true));
+  g.setAttribute('uv',new THREE.BufferAttribute(new Uint16Array(buf,8+nv*8,nv*2),2,true));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf,8+nv*12,ni),1));
+  const im=new Image();im.src=URL.createObjectURL(img);await im.decode();
+  const t=new THREE.Texture(im);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
+  m.scale.setScalar(6);m.position.setScalar(-.5);m.frustumCulled=false;room.add(m);
+}
+await Promise.all([baked(ab,at),baked(bb,bt)]);
+// ---- lamps, screen, mirror, window
+const special=JSON.parse(await sb.text());
+for(const[k,c]of Object.entries({Downlight_On:0xfff3dc,WallLamp_Glow:0xffedc8,Laptop_Screen:0x6f9ff0})){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(special[k],3));
+  room.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide})));
+}
+const reflectShader={name:'Reflect',uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null}},
+  vertexShader:'uniform mat4 textureMatrix;varying vec4 vUv;void main(){vUv=textureMatrix*vec4(position,1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform vec3 color;uniform sampler2D tDiffuse;varying vec4 vUv;void main(){gl_FragColor=vec4(texture2DProj(tDiffuse,vUv).rgb*color,1.);\n#include <colorspace_fragment>\n}'};
+function box(k){const b=[[9,9,9],[-9,-9,-9]];special[k].forEach((v,i)=>{b[0][i%3]=Math.min(b[0][i%3],v);b[1][i%3]=Math.max(b[1][i%3],v)});return b}
+function reflect(w,h,color){return new Reflector(new THREE.PlaneGeometry(w,h),{shader:reflectShader,color,textureWidth:640,textureHeight:640,clipBias:.003,multisample:2})}
+{const[a,b]=box('Mirror'),m=reflect(b[1]-a[1],b[2]-a[2],0xf4f6f4);m.position.set(a[0]-.001,(a[2]+b[2])/2,-(a[1]+b[1])/2);m.rotation.y=-Math.PI/2;scene.add(m)}
+{const[a,b]=box('Window_Night_Glass'),m=reflect(b[0]-a[0],b[2]-a[2],0x4a4d54);m.position.set((a[0]+b[0])/2,(a[2]+b[2])/2,-b[1]-.001);m.rotation.y=Math.PI;scene.add(m)}
+const ring=new THREE.Mesh(new THREE.RingGeometry(.09,.12,40),new THREE.MeshBasicMaterial({color:0xd8262c,transparent:true,opacity:.9,depthWrite:false}));ring.visible=false;room.add(ring);
+
+// ---- walking
+const EYE=1.6,R=.19,W=4.5,L=4.7;
+const solid=[[0,.03,.47,.5],[0,.53,2.07,1.75],[0,2.2,2.2,3.6],[0,3.66,.47,4.15],[0,4.24,.74,4.7],[3.88,.3,4.5,3.97],[4.12,4.02,4.45,4.42],[1.5,4.08,3.2,4.7],[2.12,3.46,2.62,4.02],[2.38,0,3.12,.5],[3.25,0,3.6,.42]];
+const free=(x,y)=>x>R+.08&&x<W-R-.08&&y>R+.08&&y<L-R-.12&&!solid.some(([a,b,c,d])=>{const u=x-Math.max(a,Math.min(c,x)),v=y-Math.max(b,Math.min(d,y));return u*u+v*v<R*R});
+const me={x:3.2,y:3.55,yaw:2.45,pitch:-.08},rad=Math.PI/180;
+const VIEWS=[['المكتب',2.95,1.95,12,-5],['السريرين',3.35,2.3,92,-9],['الشباك',3.15,3.4,163,0],['الدولاب',2.5,2.0,-82,-4],['السقف',2.95,1.5,8,42],['الباب',2.9,2.9,-28,-3]];
+let dirty=true,glide=null,goal=null,stuck=0;const joy={x:0,y:0},keys=new Set();
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+VIEWS.forEach(([n,x,y,yaw,p])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{
+  goal=null;ring.visible=false;let d=(yaw*rad-me.yaw)%(2*Math.PI);if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;
+  glide={t:calm?1:0,a:{...me},b:{x,y,yaw:me.yaw+d,pitch:p*rad}};dirty=true};$('views').append(b)});
+function step(dx,dy){let ok=false;if(free(me.x+dx,me.y)){me.x+=dx;ok=Math.abs(dx)>1e-5}if(free(me.x,me.y+dy)){me.y+=dy;ok=ok||Math.abs(dy)>1e-5}if(ok)dirty=true;return ok}
+const hideTip=()=>$('tip').classList.add('off');
+
+// drag to look, tap the floor to walk there
+const drags=new Map();
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);drags.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,t:performance.now()});glide=null});
+canvas.addEventListener('pointermove',e=>{const d=drags.get(e.pointerId);if(!d)return;const k=cam.fov*rad/innerHeight*1.25;me.yaw+=(e.clientX-d.x)*k;me.pitch=Math.max(-1.35,Math.min(1.4,me.pitch+(e.clientY-d.y)*k));d.x=e.clientX;d.y=e.clientY;dirty=true});
+const end=e=>{const d=drags.get(e.pointerId);drags.delete(e.pointerId);if(!d||e.type!=='pointerup')return;
+  if(performance.now()-d.t<350&&Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<9){
+    const v=new THREE.Vector3(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2,.5).unproject(cam).sub(cam.position);
+    if(v.y<-1e-3){const k=-EYE/v.y,x=Math.max(.2,Math.min(W-.2,cam.position.x+v.x*k)),y=Math.max(.2,Math.min(L-.2,-cam.position.z-v.z*k));goal={x,y};stuck=0;ring.position.set(x,y,.03);ring.visible=free(x,y);hideTip();dirty=true}}};
+canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+// thumb stick
+const st=$('stick'),kn=$('knob');let sid=null;
+const mv=e=>{const r=st.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/46,y=(e.clientY-r.top-r.height/2)/46;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}joy.x=x;joy.y=-y;kn.style.transform=`translate(${x*36}px,${y*36}px)`};
+st.addEventListener('pointerdown',e=>{sid=e.pointerId;st.setPointerCapture(sid);goal=glide=null;ring.visible=false;mv(e);hideTip()});
+st.addEventListener('pointermove',e=>{if(e.pointerId===sid)mv(e)});
+for(const n of['pointerup','pointercancel'])st.addEventListener(n,()=>{sid=null;joy.x=joy.y=0;kn.style.transform=''});
+// keyboard
+addEventListener('keydown',e=>{if(/^(Key[WASDQE]|Arrow)/.test(e.code)&&!e.ctrlKey&&!e.metaKey){keys.add(e.code);goal=glide=null;ring.visible=false;hideTip();e.preventDefault()}});
+addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+function size(){renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?78:62;cam.updateProjectionMatrix();dirty=true}
+addEventListener('resize',size);size();
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;const has=(...k)=>k.some(c=>keys.has(c))?1:0;
+  if(glide){glide.t=Math.min(1,glide.t+dt/1.3);const s=glide.t*glide.t*(3-2*glide.t);for(const k in me)me[k]=glide.a[k]+(glide.b[k]-glide.a[k])*s;if(glide.t===1)glide=null;dirty=true}
+  const turn=has('ArrowLeft','KeyQ')-has('ArrowRight','KeyE');if(turn){me.yaw+=turn*1.7*dt;dirty=true}
+  let f=joy.y+has('KeyW','ArrowUp')-has('KeyS','ArrowDown'),s=joy.x+has('KeyD')-has('KeyA');const l=Math.hypot(f,s);
+  if(l>.05){const v=1.5*dt/Math.max(1,l),c=Math.cos(me.yaw),n=Math.sin(me.yaw);step((s*c-f*n)*v,(s*n+f*c)*v)}
+  else if(goal){const dx=goal.x-me.x,dy=goal.y-me.y,d=Math.hypot(dx,dy),v=Math.min(d,1.5*dt);if(d<.03||!step(dx/d*v,dy/d*v)&&++stuck>4){goal=null;ring.visible=false;dirty=true}}
+  if(dirty){dirty=false;cam.position.set(me.x,EYE,-me.y);cam.rotation.set(me.pitch,me.yaw,0);renderer.render(scene,cam)}
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+canvas.addEventListener('webglcontextrestored',()=>dirty=true);
+$('load').classList.add('off');setTimeout(()=>$('load').remove(),700);setTimeout(hideTip,9000);
+}catch(e){console.error(e);$('msg').textContent='ما قدرنا نفتح الغرفة. تأكد من الإنترنت وحدّث الصفحة.'}
+</script></body></html>
